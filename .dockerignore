@@ -1,0 +1,34 @@
+# Dependências e artefatos de build (refeitos dentro da imagem)
+node_modules
+.next
+out
+build
+
+# Git e metadados
+.git
+.gitignore
+
+# Segredos e ambiente (NUNCA copiar para a imagem)
+.env
+.env.*
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Documentação e ferramentas locais (gitignored)
+docs
+.playwright-mcp
+README.md
+
+# Logs e caches
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tsbuildinfo
+
+# Editores
+.vscode
+.idea
+.DS_Store
