@@ -7,6 +7,9 @@
 generator client {
   provider = "prisma-client-js"
   output   = "../node_modules/.prisma/client"
+  // "native"  -> dev local (Mac ARM)
+  // "linux-arm64-openssl-3.0.x" -> container Debian slim (node:20-slim) na VPS Ampere ARM64
+  binaryTargets = ["native", "linux-arm64-openssl-3.0.x"]
 }
 
 datasource db {
