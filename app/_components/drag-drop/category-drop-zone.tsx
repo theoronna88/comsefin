@@ -4,6 +4,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { Categoria } from "@/app/_lib/types";
 import { cn } from "@/app/_lib/utils";
 import { X } from "lucide-react";
+import type { ReactNode } from "react";
 
 interface CategoryDropZoneProps {
   id: string;
@@ -11,6 +12,12 @@ interface CategoryDropZoneProps {
   cor: string;
   categorias: Categoria[];
   onRemoveCategoria?: (categoriaId: string) => void;
+  // Ações opcionais no cabeçalho do grupo (ex.: renomear/excluir nos grupos
+  // criados pela usuária). As despesas não passam este slot.
+  headerActions?: ReactNode;
+  // Conteúdo extra por categoria dentro do chip (ex.: seletor de ano nas
+  // receitas). As despesas não passam este slot.
+  renderCategoriaExtra?: (categoria: Categoria) => ReactNode;
 }
 
 export function CategoryDropZone({
@@ -19,6 +26,8 @@ export function CategoryDropZone({
   cor,
   categorias,
   onRemoveCategoria,
+  headerActions,
+  renderCategoriaExtra,
 }: CategoryDropZoneProps) {
   const { isOver, setNodeRef } = useDroppable({
     id,
@@ -52,6 +61,9 @@ export function CategoryDropZone({
           {categorias.length}{" "}
           {categorias.length === 1 ? "categoria" : "categorias"}
         </span>
+        {headerActions ? (
+          <div className="flex items-center gap-1">{headerActions}</div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-2 flex-1">
@@ -67,6 +79,7 @@ export function CategoryDropZone({
               style={{ borderColor: cor }}
             >
               <span className="truncate max-w-[150px]">{categoria.nome}</span>
+              {renderCategoriaExtra?.(categoria)}
               {onRemoveCategoria && (
                 <button
                   type="button"

@@ -13,7 +13,11 @@ export async function salvarOrganizacaoCategorias(
   try {
     const createOps: ReturnType<typeof prisma.categoriaAgrupada.create>[] = [];
 
-    const deleteOp = prisma.categoriaAgrupada.deleteMany({});
+    // Escopa só as DESPESAS — a organização de RECEITA vive na mesma tabela
+    // com tipo="RECEITA" e não pode ser apagada aqui.
+    const deleteOp = prisma.categoriaAgrupada.deleteMany({
+      where: { tipo: "DESPESA" },
+    });
 
     for (const grupo of grupos) {
       if (grupo.groupId) {
@@ -26,6 +30,7 @@ export async function salvarOrganizacaoCategorias(
                 contaAzulCategoryId: catId,
                 grupoId: grupo.groupId,
                 ordem: i,
+                tipo: "DESPESA",
               },
             })
           );
@@ -47,7 +52,7 @@ export async function salvarOrganizacaoCategorias(
 
 export async function resetarOrganizacaoCategorias() {
   try {
-    await prisma.categoriaAgrupada.deleteMany({});
+    await prisma.categoriaAgrupada.deleteMany({ where: { tipo: "DESPESA" } });
     return { success: true };
   } catch (error) {
     console.error("Erro ao resetar organização:", error);
@@ -70,6 +75,7 @@ export async function getOrganizacaoCategorias(): Promise<
 > {
   try {
     const organizacao = await prisma.categoriaAgrupada.findMany({
+      where: { tipo: "DESPESA" },
       orderBy: [{ grupoId: "asc" }, { ordem: "asc" }],
     });
     return organizacao;

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 
 import { SearchIcon } from "lucide-react";
 import { getCategorias, getCentroCusto } from "@/app/api/api";
@@ -38,19 +38,114 @@ import {
 import YearVsYearCategory from "@/app/_components/graphs/year-vs-year-category";
 import { PercentualCategoriasPie } from "@/app/_components/percentual-categorias-pie";
 import { fetchingDespesasComFiltros } from "@/app/_actions/despesa-actions";
-import { CategoryGroupManager } from "@/app/_components/drag-drop";
+import {
+  CategoryGroupManager,
+  ReceitaGroupManager,
+  GrupoReceitaComCategorias,
+} from "@/app/_components/drag-drop";
 import { GruposDespesasChart } from "@/app/_components/graphs/grupos-despesas-chart";
 import { OrcamentoVsRealizadoChart } from "@/app/_components/graphs/orcamento-vs-realizado-chart";
 import { fetchBudget } from "@/app/_actions/orcamento-actions";
 import { Orcamento } from "@/app/_lib/types";
 import { useAsyncAction } from "@/app/_hooks/use-async-action";
 import { getOrganizacaoCategorias } from "@/app/_actions/categoria-actions";
+import {
+  getGruposReceita,
+  GrupoReceita,
+} from "@/app/_actions/grupo-receita-actions";
 
 // TODO: Acrescentar os outros gráficos de despesas.
 
 interface SelectedCategory {
   id: string | number;
   nome: string;
+}
+
+interface TotalReceitaItem {
+  categoriaId: string;
+  categoriaNome: string;
+  totais?: { pago?: { valor?: number } };
+  totaisAnterior?: { pago?: { valor?: number } };
+}
+
+interface TotalReceitaAgrupado {
+  categoriaId: string;
+  categoriaNome: string;
+  cor?: string;
+  totais: { pago: { valor: number } };
+  totaisAnterior: { pago: { valor: number } };
+  totalReceitas: number;
+}
+
+// Agrega os totais por grupo de receita para o gráfico de barras.
+//
+// Para cada categoria do grupo:
+// - Se tem ANO definido (ex.: "Contribuição... - 2025" → 2025): a soma das
+//   DUAS colunas da própria categoria (ano selecionado + atrasado) vai INTEIRA
+//   para a barra daquele ano. Assim os recebimentos atrasados ficam no exercício
+//   correto (ex.: R$ 676 mil da "- 2025" entram na barra de 2025, não na de 2026).
+// - Se NÃO tem ano (ex.: grupo "Teste"): soma por coluna/ano-calendário (a
+//   janela atual vai para a barra atual, a anterior para a barra anterior).
+// Categorias fora de qualquer grupo continuam aparecendo individualmente.
+function agruparTotaisReceita(
+  totais: TotalReceitaItem[],
+  grupos: GrupoReceitaComCategorias[],
+  anoAtual: number
+): TotalReceitaAgrupado[] {
+  const anoAnterior = anoAtual - 1;
+  const usados = new Set<string>();
+  const resultado: TotalReceitaAgrupado[] = [];
+
+  for (const grupo of grupos) {
+    let atual = 0;
+    let anterior = 0;
+    let presentes = 0;
+    for (const cat of grupo.categorias) {
+      const t = totais.find((x) => String(x.categoriaId) === String(cat.id));
+      if (!t) continue;
+      usados.add(String(cat.id));
+      presentes++;
+
+      const janelaAtual = t.totais?.pago?.valor ?? 0;
+      const janelaAnterior = t.totaisAnterior?.pago?.valor ?? 0;
+
+      if (cat.ano == null) {
+        // Sem ano definido → comportamento por coluna/ano-calendário.
+        atual += janelaAtual;
+        anterior += janelaAnterior;
+      } else {
+        // Com ano → soma das duas colunas da própria categoria, inteira na
+        // barra do ano escolhido (fora da janela de comparação, ignora).
+        const somaCategoria = janelaAtual + janelaAnterior;
+        if (cat.ano === anoAtual) atual += somaCategoria;
+        else if (cat.ano === anoAnterior) anterior += somaCategoria;
+      }
+    }
+    if (presentes > 0) {
+      resultado.push({
+        categoriaId: grupo.id,
+        categoriaNome: grupo.nome,
+        cor: grupo.cor,
+        totais: { pago: { valor: atual } },
+        totaisAnterior: { pago: { valor: anterior } },
+        totalReceitas: atual,
+      });
+    }
+  }
+
+  for (const t of totais) {
+    if (!usados.has(String(t.categoriaId))) {
+      resultado.push({
+        categoriaId: t.categoriaId,
+        categoriaNome: t.categoriaNome,
+        totais: { pago: { valor: t.totais?.pago?.valor ?? 0 } },
+        totaisAnterior: { pago: { valor: t.totaisAnterior?.pago?.valor ?? 0 } },
+        totalReceitas: t.totais?.pago?.valor ?? 0,
+      });
+    }
+  }
+
+  return resultado;
 }
 
 export default function Page() {
@@ -83,6 +178,14 @@ export default function Page() {
     GRUPOS_DESPESAS_GRUPOPNG.map((g) => ({ ...g, categorias: [] })),
   );
 
+  // Grupos de receita criados pela usuária (persistidos no banco)
+  const [gruposReceitaInicial, setGruposReceitaInicial] = useState<
+    GrupoReceita[]
+  >([]);
+  const [gruposReceita, setGruposReceita] = useState<
+    GrupoReceitaComCategorias[]
+  >([]);
+
   const [budget, setBudget] = useState<Orcamento | null>(null);
 
   // Hooks para gerenciar loading dos botões
@@ -113,14 +216,34 @@ export default function Page() {
 
     const fetchCategorias = async () => {
       try {
-        const [resReceitas, resDespesas, organizacaoSalva] = await Promise.all([
-          getCategorias("RECEITA"),
-          getCategorias("DESPESA"),
-          getOrganizacaoCategorias(),
-        ]);
+        const [resReceitas, resDespesas, organizacaoSalva, gruposReceitaDb] =
+          await Promise.all([
+            getCategorias("RECEITA"),
+            getCategorias("DESPESA"),
+            getOrganizacaoCategorias(),
+            getGruposReceita(),
+          ]);
 
         setCategoriasReceita(resReceitas.itens);
         setCategoriasDespesa(resDespesas.itens);
+
+        // Monta os grupos de receita (definição + categorias resolvidas)
+        setGruposReceitaInicial(gruposReceitaDb);
+        setGruposReceita(
+          gruposReceitaDb.map((g) => ({
+            id: g.id,
+            nome: g.nome,
+            cor: g.cor,
+            categorias: g.categorias
+              .map((gc) => {
+                const cat = resReceitas.itens.find(
+                  (c: Categoria) => c.id === gc.contaAzulCategoryId,
+                );
+                return cat ? { ...cat, ano: gc.ano } : null;
+              })
+              .filter(Boolean) as (Categoria & { ano: number | null })[],
+          })),
+        );
 
         // Monta os grupos com a organização salva do banco
         if (organizacaoSalva.length > 0) {
@@ -249,6 +372,12 @@ export default function Page() {
     });
   }
 
+  // Totais de receita agregados por grupo (alimenta pizza e barras Ano x Ano)
+  const totaisReceitaAgrupados = useMemo(
+    () => agruparTotaisReceita(totaisReceita, gruposReceita, Number(year)),
+    [totaisReceita, gruposReceita, year],
+  );
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   useEffect(() => {}, [
     selectedReceitasCategories,
@@ -362,7 +491,9 @@ export default function Page() {
                     </div>
                     {/* Espaço para colocar o gráfico de receitas */}
 
-                    {/* Gráfico Pie Todas as Categorias para ver % de Receitas */}
+                    {/* Gráfico Pie Todas as Categorias para ver % de Receitas
+                        (mantém as categorias SEM agrupar — a usuária usa esta
+                        visão por categoria). */}
                     <div className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2">
                       <PercentualCategoriasPie
                         categorias={totaisReceita}
@@ -370,10 +501,28 @@ export default function Page() {
                         year={year}
                         title="Distribuição de Receitas por Categoria"
                       />
+                    </div>
 
-                      {/* Gráfico Multibar Ano x Ano */}
+                    {/* Agrupamento de categorias (drag-drop, persistido no
+                        banco). Fica ENTRE os gráficos para deixar claro que só
+                        afeta o gráfico de barras logo abaixo. */}
+                    {categoriasReceita.length > 0 && (
+                      <div className="w-11/12 p-4 bg-slate-100 rounded-lg">
+                        <Label className="font-medium mb-4 block">
+                          Agrupar categorias para o gráfico de barras (opcional):
+                        </Label>
+                        <ReceitaGroupManager
+                          categorias={categoriasReceita}
+                          initialGrupos={gruposReceitaInicial}
+                          onGruposChange={setGruposReceita}
+                        />
+                      </div>
+                    )}
+
+                    {/* Gráfico Multibar Ano x Ano (usa os totais AGRUPADOS) */}
+                    <div className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2">
                       <YearVsYearCategory
-                        totaisReceita={totaisReceita}
+                        totaisReceita={totaisReceitaAgrupados}
                         searching={searching}
                         year={year}
                         title="Receitas"

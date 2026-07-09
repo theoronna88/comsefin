@@ -110,4 +110,25 @@ model CategoriaAgrupada {
   contaAzulCategoryId String
   grupoId             String
   ordem               Int
+  // Discrimina a organização de RECEITA vs DESPESA (mesma tabela, escopos
+  // independentes). Linhas existentes eram todas de despesa.
+  tipo                String @default("DESPESA")
+  // Ano-alvo (exercício) da categoria dentro do grupo, nas RECEITAS: a soma das
+  // colunas da própria categoria vai INTEIRA para a barra deste ano. Null =
+  // comportamento por coluna/ano-calendário (categorias sem ano definido).
+  ano                 Int?
+}
+
+// Grupos de categoria criados pela usuária (usado nas RECEITAS; o tipo permite
+// futura unificação com as despesas). O nome/cor ficam aqui para o grupo
+// existir mesmo sem categorias associadas e poder ser renomeado.
+model GrupoCategoria {
+  id        String   @id @default(cuid())
+  nome      String
+  cor       String
+  tipo      String // "RECEITA" | "DESPESA"
+  ordem     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("grupos_categoria")
 }

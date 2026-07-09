@@ -143,6 +143,9 @@ const MultiBarChart = ({
                   }}
                 />
                 <ChartTooltip
+                  // Sem o realce cinza de fundo (cursor), que atravessava a
+                  // linha inteira e parecia uma barra de dados gigante.
+                  cursor={{ fill: "rgba(0,0,0,0.04)" }}
                   content={
                     <ChartTooltipContent
                       formatter={(value) =>
