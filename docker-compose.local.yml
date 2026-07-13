@@ -1,14 +1,24 @@
 # Override para rodar a stack fora da VPS (sem o Nginx Proxy Manager na frente).
-# Publica o app em http://localhost:3000 e o Postgres em localhost:5433.
 #
-#   docker network create npm_default   # só na primeira vez
-#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# O `.env` do repo é o do `npm run dev` e NÃO tem as variáveis POSTGRES_* que o
+# compose precisa — por isso use um env-file separado (`--env-file`, que substitui
+# o carregamento automático do `.env`):
+#
+#   cp .env.example .env.docker      # preencha; é gitignored
+#   docker network create npm_default                       # só na primeira vez
+#   docker compose --env-file .env.docker \
+#     -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#
+# Nomes e portas distintos dos do dev (`comsefaz-fin-db` em :5433) para as duas
+# coisas poderem coexistir: app em :3001, Postgres em :5434.
 
 services:
   app:
+    container_name: comsefaz-fin-app-local
     ports:
-      - "3000:3000"
+      - "3001:3000"
 
   postgres:
+    container_name: comsefaz-fin-db-local
     ports:
-      - "5433:5432"
+      - "5434:5432"

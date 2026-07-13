@@ -1,8 +1,7 @@
 # Stack do Comsefaz-FIN na VPS (Oracle Ampere A1 / ARM64).
 #
-# Uso na VPS:  docker compose up -d --build
-# Uso local:   docker network create npm_default   (só na primeira vez)
-#              docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Uso na VPS:  cp .env.example .env && preencher, depois `docker compose up -d --build`
+# Uso local:   ver o cabeçalho de docker-compose.local.yml (usa --env-file .env.docker)
 #
 # O TLS e o roteamento do subdomínio ficam a cargo do Nginx Proxy Manager, que já
 # roda na VPS. O NPM alcança este app pela rede externa `proxy` (Forward Hostname
@@ -57,10 +56,25 @@ services:
       NEXT_REDIRECT_URI: ${NEXT_REDIRECT_URI}
       NEXT_NOME_CONTA_FINANCEIRA: ${NEXT_NOME_CONTA_FINANCEIRA}
       NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS: ${NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS}
-      TOKEN_EXPIRATION_MINUTES: ${TOKEN_EXPIRATION_MINUTES:-25}
+      # Sem default aqui de propósito: vazio faz o código usar os 60 min dele.
+      TOKEN_EXPIRATION_MINUTES: ${TOKEN_EXPIRATION_MINUTES:-}
     networks:
       - internal
       - proxy
+    # Evita que o NPM mande tráfego enquanto as migrations rodam, e reinicia o
+    # container se o servidor travar. node:20-slim não tem curl/wget — usa node.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://127.0.0.1:3000/api/auth/providers',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     logging: *default-logging
 
 networks:

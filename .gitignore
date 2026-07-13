@@ -45,3 +45,6 @@ scripts
 
 # dados do Postgres da stack Docker
 /postgres-data
+
+# env-file da stack Docker local (contém segredos)
+/.env.docker
