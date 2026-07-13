@@ -12,6 +12,10 @@ import { NextResponse } from "next/server";
  * `logout_uri` (que precisa estar cadastrado como Sign out URL no app da Conta
  * Azul; se não estiver, o provedor para na tela de login dele).
  */
+// Sem isto o Next trata este GET como estático e avalia o process.env em tempo
+// de BUILD (onde as variáveis não existem), cozinhando o fallback na imagem.
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const authUrl = process.env.NEXT_AUTH_URL;
   const clientId = process.env.NEXT_CLIENT_ID;
