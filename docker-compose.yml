@@ -80,8 +80,7 @@ services:
 networks:
   internal:
     driver: bridge
-  # Rede já existente do Nginx Proxy Manager na VPS. Confirme o nome real com
-  # `docker network ls` e ajuste NPM_NETWORK no .env, se necessário.
+  # Rede já existente do Nginx Proxy Manager na VPS (confirmada via `docker network ls`).
   proxy:
     external: true
-    name: ${NPM_NETWORK:-npm_default}
+    name: ${NPM_NETWORK:-nginx-proxy-manager_default}
