@@ -3,6 +3,12 @@
 import { useDroppable } from "@dnd-kit/core";
 import { Categoria } from "@/app/_lib/types";
 import { cn } from "@/app/_lib/utils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/app/_components/ui/tooltip";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -78,7 +84,20 @@ export function CategoryDropZone({
               className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white border shadow-sm"
               style={{ borderColor: cor }}
             >
-              <span className="truncate max-w-[150px]">{categoria.nome}</span>
+              {/* O nome é truncado no chip; o tooltip mostra o nome completo,
+                  que é o que distingue as categorias "... - 2025"/"... - 2026". */}
+              <TooltipProvider delayDuration={200}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="truncate max-w-[150px] cursor-default">
+                      {categoria.nome}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs">
+                    {categoria.nome}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
               {renderCategoriaExtra?.(categoria)}
               {onRemoveCategoria && (
                 <button
