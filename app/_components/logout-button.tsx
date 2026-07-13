@@ -26,32 +26,13 @@ export function LogoutButton({
 
   const handleLogout = () => {
     execute(async () => {
-      // Limpar todos os cookies relacionados à autenticação
-      const cookiesToClear = [
-        "TokenContaAzul",
-        "__Host-next-auth.csrf-token",
-        "__Secure-next-auth.callback-url",
-        "__Secure-next-auth.session-token.0",
-        "__Secure-next-auth.session-token.1",
-        "next-auth.csrf-token",
-        "next-auth.callback-url",
-        "next-auth.session-token",
-      ];
+      // 1) Derruba a sessão deste app (o próprio signOut expira os cookies
+      //    httpOnly do NextAuth no servidor).
+      await signOut({ redirect: false });
 
-      // Remove cada cookie
-      cookiesToClear.forEach((cookieName) => {
-        // Remove com path=/
-        document.cookie = `${cookieName}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
-        // Remove sem path (para cookies do domínio raiz)
-        document.cookie = `${cookieName}=; expires=Thu, 01 Jan 1970 00:00:00 UTC;`;
-        // Remove com Secure flag
-        document.cookie = `${cookieName}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; Secure;`;
-      });
-
-      await signOut({
-        callbackUrl: "/",
-        redirect: true,
-      });
+      // 2) Derruba a sessão na Conta Azul. Sem isso o provedor continua logado
+      //    e devolve um novo code na hora, fazendo o "Sair" parecer inócuo.
+      window.location.href = "/api/conta-azul/logout";
     });
   };
 
