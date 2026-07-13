@@ -26,6 +26,19 @@ const ids_contas_financeiras = process.env.NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS
   ? process.env.NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS
   : "";
 
+// O path do callback é fixo; só o domínio muda entre os ambientes. Derivar de
+// NEXTAUTH_URL evita ter a mesma URL base em duas variáveis (e o OAuth quebrar
+// em silêncio quando só uma delas é atualizada). NEXT_REDIRECT_URI segue válida
+// como override.
+const getRedirectUri = (): string => {
+  if (process.env.NEXT_REDIRECT_URI) {
+    return process.env.NEXT_REDIRECT_URI;
+  }
+
+  const baseUrl = process.env.NEXTAUTH_URL?.replace(/\/+$/, "");
+  return baseUrl ? `${baseUrl}/conta-azul/callback` : "";
+};
+
 // ==========================================
 // FUNÇÕES DE AUTENTICAÇÃO
 // ==========================================
@@ -37,7 +50,7 @@ export async function getApiUrl(): Promise<never> {
   const params = new URLSearchParams({
     response_type: "code",
     client_id: process.env.NEXT_CLIENT_ID || "",
-    redirect_uri: process.env.NEXT_REDIRECT_URI || "",
+    redirect_uri: getRedirectUri(),
     scope: "openid profile aws.cognito.signin.user.admin",
     state: crypto.randomUUID(),
   });
@@ -63,7 +76,7 @@ export async function getToken(
     client_secret: process.env.NEXT_CLIENT_SECRET || "",
     grant_type: "authorization_code",
     code: authorizationCode,
-    redirect_uri: process.env.NEXT_REDIRECT_URI || "",
+    redirect_uri: getRedirectUri(),
   });
 
   try {
