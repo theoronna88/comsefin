@@ -1,0 +1,73 @@
+# Stack do Comsefaz-FIN na VPS (Oracle Ampere A1 / ARM64).
+#
+# Uso na VPS:  docker compose up -d --build
+# Uso local:   docker network create npm_default   (só na primeira vez)
+#              docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#
+# O TLS e o roteamento do subdomínio ficam a cargo do Nginx Proxy Manager, que já
+# roda na VPS. O NPM alcança este app pela rede externa `proxy` (Forward Hostname
+# `comsefaz-fin-app`, porta 3000) — por isso o serviço `app` NÃO publica portas em
+# produção.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: comsefaz-fin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "7"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: comsefaz-fin:latest
+    container_name: comsefaz-fin-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # O entrypoint roda `prisma migrate deploy` antes de subir o server.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      NEXT_AUTH_URL: ${NEXT_AUTH_URL}
+      NEXT_TOKEN_URL: ${NEXT_TOKEN_URL}
+      NEXT_API_URL: ${NEXT_API_URL}
+      NEXT_CLIENT_ID: ${NEXT_CLIENT_ID}
+      NEXT_CLIENT_SECRET: ${NEXT_CLIENT_SECRET}
+      NEXT_REDIRECT_URI: ${NEXT_REDIRECT_URI}
+      NEXT_NOME_CONTA_FINANCEIRA: ${NEXT_NOME_CONTA_FINANCEIRA}
+      NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS: ${NEXT_PUBLIC_IDS_CONTAS_FINANCEIRAS}
+      TOKEN_EXPIRATION_MINUTES: ${TOKEN_EXPIRATION_MINUTES:-25}
+    networks:
+      - internal
+      - proxy
+    logging: *default-logging
+
+networks:
+  internal:
+    driver: bridge
+  # Rede já existente do Nginx Proxy Manager na VPS. Confirme o nome real com
+  # `docker network ls` e ajuste NPM_NETWORK no .env, se necessário.
+  proxy:
+    external: true
+    name: ${NPM_NETWORK:-npm_default}

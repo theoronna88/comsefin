@@ -42,3 +42,6 @@ scripts
 
 # documentação local (não versionada)
 /docs
+
+# dados do Postgres da stack Docker
+/postgres-data

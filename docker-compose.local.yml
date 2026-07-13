@@ -1,0 +1,14 @@
+# Override para rodar a stack fora da VPS (sem o Nginx Proxy Manager na frente).
+# Publica o app em http://localhost:3000 e o Postgres em localhost:5433.
+#
+#   docker network create npm_default   # só na primeira vez
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+
+services:
+  app:
+    ports:
+      - "3000:3000"
+
+  postgres:
+    ports:
+      - "5433:5432"

@@ -17,6 +17,9 @@ Dockerfile
 .dockerignore
 docker-compose*.yml
 
+# Dados do Postgres (bind mount da stack — jamais entra no contexto de build)
+postgres-data
+
 # Documentação e ferramentas locais (gitignored)
 docs
 .playwright-mcp
