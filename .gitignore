@@ -10,6 +10,11 @@
 /coverage
 .playwright-mcp
 
+# dumps/backups de banco (contêm dados de produção — nunca commitar)
+/backups/
+*.dump
+*.sql.gz
+
 # next.js
 /.next/
 /out/
