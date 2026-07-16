@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
 import { SearchIcon } from "lucide-react";
 import { getCategorias, getCentroCusto } from "@/app/api/api";
@@ -53,6 +53,8 @@ import {
   getGruposReceita,
   GrupoReceita,
 } from "@/app/_actions/grupo-receita-actions";
+import { ExportPdfButton } from "@/app/_components/export-pdf-button";
+import { formatBRL, type PdfTable } from "@/app/_lib/pdf-export";
 
 // TODO: Acrescentar os outros gráficos de despesas.
 
@@ -148,6 +150,81 @@ function agruparTotaisReceita(
   return resultado;
 }
 
+// --- Tabelas de valores para o PDF (espelham o que cada gráfico mostra) ---
+
+// Pizza de receitas: por categoria, SEM agrupar (igual à pizza na tela).
+function buildReceitaPieTable(totais: TotalReceitaItem[]): PdfTable {
+  const linhas = totais.map((c) => ({
+    nome: c.categoriaNome,
+    valor: c.totais?.pago?.valor ?? 0,
+  }));
+  const total = linhas.reduce((a, l) => a + l.valor, 0);
+  return {
+    head: ["Categoria", "Valor", "%"],
+    rows: linhas.map((l) => [
+      l.nome,
+      formatBRL(l.valor),
+      total > 0 ? ((l.valor / total) * 100).toFixed(1) + "%" : "0%",
+    ]),
+    foot: ["Total Geral", formatBRL(total), "100%"],
+    align: ["left", "right", "right"],
+  };
+}
+
+// Barras de receitas: usa os totais AGRUPADOS (a organização da usuária).
+function buildReceitaBarsTable(
+  agrupados: TotalReceitaAgrupado[],
+  year: string,
+): PdfTable {
+  const anoAnterior = year ? String(Number(year) - 1) : "Anterior";
+  const somaAtual = agrupados.reduce((a, g) => a + g.totais.pago.valor, 0);
+  const somaAnterior = agrupados.reduce(
+    (a, g) => a + g.totaisAnterior.pago.valor,
+    0,
+  );
+  return {
+    head: ["Categoria", year || "Atual", anoAnterior],
+    rows: agrupados.map((g) => [
+      g.categoriaNome,
+      formatBRL(g.totais.pago.valor),
+      formatBRL(g.totaisAnterior.pago.valor),
+    ]),
+    foot: ["Total", formatBRL(somaAtual), formatBRL(somaAnterior)],
+    align: ["left", "right", "right"],
+  };
+}
+
+// Despesas por grupo: replica dadosGrupos do GruposDespesasChart.
+function buildDespesaGruposTable(
+  grupos: GrupoDespesa[],
+  totaisDespesas: Array<{
+    categoriaId: string | number;
+    totais?: { pago?: { valor?: number } };
+  }>,
+): PdfTable {
+  const dados = grupos
+    .map((grupo) => {
+      let total = 0;
+      grupo.categorias.forEach((cat) => {
+        const ct = totaisDespesas.find((t) => t.categoriaId === cat.id);
+        if (ct?.totais?.pago?.valor) total += ct.totais.pago.valor;
+      });
+      return { nome: grupo.nome, total };
+    })
+    .filter((g) => g.total > 0);
+  const totalGeral = dados.reduce((a, g) => a + g.total, 0);
+  return {
+    head: ["Grupo", "Total", "%"],
+    rows: dados.map((g) => [
+      g.nome,
+      formatBRL(g.total),
+      totalGeral > 0 ? ((g.total / totalGeral) * 100).toFixed(1) + "%" : "0%",
+    ]),
+    foot: ["Total Geral", formatBRL(totalGeral), "100%"],
+    align: ["left", "right", "right"],
+  };
+}
+
 export default function Page() {
   const [year, setYear] = useState<string>("");
   const [centrosDeCusto, setCentrosDeCusto] = useState<CentroCusto[]>([]);
@@ -187,6 +264,12 @@ export default function Page() {
   >([]);
 
   const [budget, setBudget] = useState<Orcamento | null>(null);
+
+  // Refs dos cards de gráfico para captura no PDF.
+  const receitaPieRef = useRef<HTMLDivElement>(null);
+  const receitaBarsRef = useRef<HTMLDivElement>(null);
+  const despesaGruposRef = useRef<HTMLDivElement>(null);
+  const despesaOrcamentoRef = useRef<HTMLDivElement>(null);
 
   // Hooks para gerenciar loading dos botões
   const { execute: executeReceitas, isLoading: isLoadingReceitas } =
@@ -482,6 +565,34 @@ export default function Page() {
                         <SearchIcon className="mr-2 h-4 w-4" />
                         {isLoadingReceitas ? "Buscando..." : "Buscar Receitas"}
                       </Button>
+                      <ExportPdfButton
+                        disabled={
+                          totaisReceita.length === 0 ||
+                          searching ||
+                          isLoadingReceitas
+                        }
+                        fileName={`receitas-${year || "ano"}.pdf`}
+                        reportTitle="Relatório de Receitas"
+                        subtitle={year ? `Ano ${year}` : undefined}
+                        buildSections={() => [
+                          {
+                            node: receitaPieRef.current,
+                            title:
+                              `Distribuição de Receitas por Categoria ${year}`.trim(),
+                            table: buildReceitaPieTable(totaisReceita),
+                          },
+                          {
+                            node: receitaBarsRef.current,
+                            title: year
+                              ? `Receitas ${year} x ${Number(year) - 1}`
+                              : "Receitas Ano x Ano",
+                            table: buildReceitaBarsTable(
+                              totaisReceitaAgrupados,
+                              year,
+                            ),
+                          },
+                        ]}
+                      />
                       {selectedReceitasCategories.length > 0 && (
                         <span className="text-sm text-muted-foreground">
                           {selectedReceitasCategories.length} categorias
@@ -494,7 +605,10 @@ export default function Page() {
                     {/* Gráfico Pie Todas as Categorias para ver % de Receitas
                         (mantém as categorias SEM agrupar — a usuária usa esta
                         visão por categoria). */}
-                    <div className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2">
+                    <div
+                      ref={receitaPieRef}
+                      className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2"
+                    >
                       <PercentualCategoriasPie
                         categorias={totaisReceita}
                         searching={searching}
@@ -520,7 +634,10 @@ export default function Page() {
                     )}
 
                     {/* Gráfico Multibar Ano x Ano (usa os totais AGRUPADOS) */}
-                    <div className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2">
+                    <div
+                      ref={receitaBarsRef}
+                      className="w-11/12 p-4 bg-slate-100 rounded-lg flex flex-col gap-2"
+                    >
                       <YearVsYearCategory
                         totaisReceita={totaisReceitaAgrupados}
                         searching={searching}
@@ -587,6 +704,49 @@ export default function Page() {
                         <SearchIcon className="mr-2 h-4 w-4" />
                         {isLoadingDespesas ? "Buscando..." : "Buscar Despesas"}
                       </Button>
+                      <ExportPdfButton
+                        disabled={
+                          totaisDespesas.length === 0 ||
+                          searching ||
+                          isLoadingDespesas
+                        }
+                        fileName={`despesas-${year || "ano"}.pdf`}
+                        reportTitle="Relatório de Despesas"
+                        subtitle={year ? `Ano ${year}` : undefined}
+                        buildSections={() => {
+                          // Cada card do "Orçado vs Realizado" (resumo + grupos)
+                          // vira uma página própria, evitando corte no meio.
+                          const orcamentoBlocks = Array.from(
+                            despesaOrcamentoRef.current?.querySelectorAll<HTMLElement>(
+                              "[data-pdf-block]",
+                            ) ?? [],
+                          );
+                          return [
+                            {
+                              node: despesaGruposRef.current,
+                              title: `Despesas por Grupo - ${year}`,
+                              table: buildDespesaGruposTable(
+                                gruposDespesas,
+                                totaisDespesas,
+                              ),
+                            },
+                            ...(orcamentoBlocks.length > 0
+                              ? orcamentoBlocks.map((card, idx) => ({
+                                  node: card,
+                                  title:
+                                    idx === 0
+                                      ? `Orçado vs Realizado - ${year}`
+                                      : undefined,
+                                }))
+                              : [
+                                  {
+                                    node: despesaOrcamentoRef.current,
+                                    title: `Orçado vs Realizado - ${year}`,
+                                  },
+                                ]),
+                          ];
+                        }}
+                      />
                       {selectedDespesasCategories.length > 0 && (
                         <span className="text-sm text-muted-foreground">
                           {selectedDespesasCategories.length} categorias
@@ -596,12 +756,14 @@ export default function Page() {
                     </div>
 
                     {/* Gráfico de Despesas por Grupos */}
-                    <GruposDespesasChart
-                      grupos={gruposDespesas}
-                      totaisDespesas={totaisDespesas}
-                      searching={searching}
-                      year={year}
-                    />
+                    <div ref={despesaGruposRef}>
+                      <GruposDespesasChart
+                        grupos={gruposDespesas}
+                        totaisDespesas={totaisDespesas}
+                        searching={searching}
+                        year={year}
+                      />
+                    </div>
 
                     {/* Gráfico Pie Todas as Categorias para ver % de Despesas
                     {totaisDespesas.length > 0 && (
@@ -618,13 +780,15 @@ export default function Page() {
                       pegar as categorias do grupo e mostrar em barras comparando com 
                       o orçamento daquela categoria que está armazenado no estado budget.
                     */}
-                    <OrcamentoVsRealizadoChart
-                      grupos={gruposDespesas}
-                      totaisDespesas={totaisDespesas}
-                      budget={budget}
-                      searching={searching}
-                      year={year}
-                    />
+                    <div ref={despesaOrcamentoRef}>
+                      <OrcamentoVsRealizadoChart
+                        grupos={gruposDespesas}
+                        totaisDespesas={totaisDespesas}
+                        budget={budget}
+                        searching={searching}
+                        year={year}
+                      />
+                    </div>
 
                     {/* Fim do gráfico de despesas */}
                   </CardContent>

@@ -153,7 +153,7 @@ export function OrcamentoVsRealizadoChart({
 
   return (
     <div className="space-y-6">
-      <Card className="w-full">
+      <Card className="w-full" data-pdf-block>
         <CardHeader>
           <CardTitle className="text-center">
             Resumo Orçado vs Realizado - {year}
@@ -208,7 +208,7 @@ export function OrcamentoVsRealizadoChart({
           const bgStyle = { backgroundColor: grupo.cor };
 
           return (
-            <Card key={grupo.id} className="w-full">
+            <Card key={grupo.id} className="w-full" data-pdf-block>
               <CardHeader className="pb-2" style={borderStyle}>
                 <CardTitle className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
