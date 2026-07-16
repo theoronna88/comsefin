@@ -32,6 +32,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/app/_components/ui/tabs";
+import { PieLabelsLayer } from "./pie-chart";
 
 interface TotalDespesaItem {
   categoriaId: number | string;
@@ -153,7 +154,7 @@ export function GruposDespesasChart({
           <LoadingComsefaz width={150} height={150} />
         ) : (
           <Tabs defaultValue="pie" className="w-full">
-            <TabsList className="w-full mb-4">
+            <TabsList className="w-full mb-4" data-pdf-hide>
               <TabsTrigger value="pie" className="flex-1">
                 Pizza
               </TabsTrigger>
@@ -168,7 +169,7 @@ export function GruposDespesasChart({
             <TabsContent value="pie">
               <ChartContainer
                 config={chartConfig}
-                className="mx-auto aspect-square max-h-[400px] w-3/4"
+                className="mx-auto h-[400px] w-full"
               >
                 <ResponsiveContainer>
                   <PieChart
@@ -194,9 +195,18 @@ export function GruposDespesasChart({
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      outerRadius="80%"
-                      labelLine={{ stroke: "#888", strokeWidth: 1 }}
-                      label={({ percent }) => `${(percent * 100).toFixed(1)}%`}
+                      outerRadius="70%"
+                      labelLine={false}
+                      label={
+                        <PieLabelsLayer
+                          data={pieData.map((p) => ({
+                            label: p.name,
+                            fill: p.fill,
+                            value: p.value,
+                          }))}
+                          total={totalGeral}
+                        />
+                      }
                     >
                       {pieData.map((entry, index) => (
                         <Cell

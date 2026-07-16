@@ -28,7 +28,7 @@ interface PieChartProps {
 
 const RADIAN = Math.PI / 180;
 
-interface SliceDatum {
+export interface SliceDatum {
   label: string;
   fill: string;
   value: number;
@@ -43,7 +43,7 @@ interface SliceDatum {
 // de cada coluna, empurramos verticalmente os rótulos que colidiriam até
 // respeitarem um espaçamento mínimo. A leader line acompanha o rótulo até a
 // posição ajustada — nenhum rótulo fica escondido e nenhum se sobrepõe.
-const PieLabelsLayer = (props: {
+export const PieLabelsLayer = (props: {
   cx?: number;
   cy?: number;
   outerRadius?: number;

@@ -37,7 +37,8 @@ export interface GenerateChartsPdfOptions {
 }
 
 const PAGE = { w: 210, h: 297 }; // A4 retrato, mm
-const MARGIN = { x: 12, top: 12, bottom: 16 };
+// Margens próximas do mínimo imprimível para aproveitar a página.
+const MARGIN = { x: 8, top: 8, bottom: 11 };
 const CONTENT_W = PAGE.w - MARGIN.x * 2;
 
 export function formatBRL(value: number): string {
@@ -133,28 +134,13 @@ export async function generateChartsPdf(
   doc.line(MARGIN.x, y, PAGE.w - MARGIN.x, y);
   y += 8;
 
-  // ---- Seções: UM gráfico por página, escalado para caber inteiro ----
-  let placed = 0;
+  // ---- Seções em FLUXO. Conteúdo pequeno preenche a página; gráfico grande
+  // encolhe para caber (nunca é fatiado) e "desce" só quando sobra pouco. ----
+  const fullContentH = PAGE.h - MARGIN.top - MARGIN.bottom;
+
   for (let i = 0; i < opts.sections.length; i++) {
     const section = opts.sections[i];
     if (!section.node) continue;
-
-    // Cada gráfico começa em sua própria página. O primeiro divide a página 1
-    // com o cabeçalho da marca; os demais abrem nova página.
-    if (placed > 0) {
-      doc.addPage();
-      y = MARGIN.top;
-    }
-    placed++;
-
-    // Título da seção (opcional).
-    if (section.title) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.setTextColor(...NAVY);
-      doc.text(section.title, MARGIN.x, y);
-      y += 6;
-    }
 
     // Captura do gráfico. JPEG @1.5x mantém boa nitidez e gera arquivos muito
     // menores que PNG @2x (gráficos têm áreas de cor chapada).
@@ -165,6 +151,10 @@ export async function generateChartsPdf(
         pixelRatio: 1.5,
         backgroundColor: "#ffffff",
         cacheBust: true,
+        // Elementos marcados com data-pdf-hide não entram na captura
+        // (ex.: a barra de abas Pizza/Barras/Resumo dos grupos de despesa).
+        filter: (node) =>
+          !(node instanceof HTMLElement && node.hasAttribute("data-pdf-hide")),
       });
     } catch {
       doc.setFont("helvetica", "italic");
@@ -176,25 +166,44 @@ export async function generateChartsPdf(
 
     const { w: pxW, h: pxH } = await imageSize(dataUrl);
     const ratio = pxH / pxW;
+    const titleH = section.title ? 8 : 0;
 
-    // Escala para caber: largura no máx. CONTENT_W e altura no máx. o espaço
-    // restante da página. Assim o gráfico nunca é fatiado.
-    const availH = PAGE.h - MARGIN.bottom - y;
-    let imgW = CONTENT_W;
-    let imgH = imgW * ratio;
-    if (imgH > availH) {
-      imgH = availH;
-      imgW = imgH / ratio;
+    // Altura natural (largura cheia), limitada a UMA página.
+    let imgH = Math.min(CONTENT_W * ratio, fullContentH - titleH);
+
+    // Cabe no restante da página atual?
+    const availNow = PAGE.h - MARGIN.bottom - y;
+    if (titleH + imgH > availNow) {
+      const usable = availNow - titleH;
+      if (usable >= fullContentH * 0.5) {
+        // Ainda há bastante espaço: encolhe o gráfico p/ preencher o restante.
+        imgH = usable;
+      } else {
+        // Sobra pouco: abre nova página (mantém o tamanho de 1 página).
+        doc.addPage();
+        y = MARGIN.top;
+        imgH = Math.min(CONTENT_W * ratio, fullContentH - titleH);
+      }
     }
+    const imgW = imgH / ratio;
+
+    // Título (opcional).
+    if (section.title) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...NAVY);
+      doc.text(section.title, MARGIN.x, y + 5);
+      y += titleH;
+    }
+
     const imgX = MARGIN.x + (CONTENT_W - imgW) / 2; // centraliza
     doc.addImage(dataUrl, "JPEG", imgX, y, imgW, imgH);
-    y += imgH + 6;
+    y += imgH + 4;
 
-    // Tabela abaixo do gráfico. Se não couber o começo dela nesta página,
-    // joga a tabela inteira para a próxima.
+    // Tabela abaixo do gráfico. Se não couber o começo dela, joga inteira p/ baixo.
     if (section.table) {
       const t = section.table;
-      const MIN_TABELA = 22; // mm mínimos p/ cabeçalho + primeiras linhas
+      const MIN_TABELA = 18; // mm mínimos p/ cabeçalho + primeiras linhas
       if (PAGE.h - MARGIN.bottom - y < MIN_TABELA) {
         doc.addPage();
         y = MARGIN.top;
@@ -206,8 +215,13 @@ export async function generateChartsPdf(
         foot: t.foot ? [t.foot.map((c) => String(c))] : undefined,
         margin: { left: MARGIN.x, right: MARGIN.x, bottom: MARGIN.bottom },
         theme: "grid",
-        styles: { fontSize: 8, cellPadding: 2, overflow: "linebreak" },
-        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold" },
+        styles: { fontSize: 7, cellPadding: 1.4, overflow: "linebreak" },
+        headStyles: {
+          fillColor: NAVY,
+          textColor: 255,
+          fontStyle: "bold",
+          fontSize: 7,
+        },
         footStyles: {
           fillColor: [226, 232, 240],
           textColor: NAVY,
@@ -222,6 +236,8 @@ export async function generateChartsPdf(
           {} as Record<number, { halign: "left" | "right" | "center" }>,
         ),
       });
+      // @ts-expect-error lastAutoTable é injetado pelo plugin
+      y = (doc.lastAutoTable?.finalY ?? y) + 6;
     }
   }
 
