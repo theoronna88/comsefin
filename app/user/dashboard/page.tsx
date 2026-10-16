@@ -45,6 +45,10 @@ import {
 } from "@/app/_components/drag-drop";
 import { GruposDespesasChart } from "@/app/_components/graphs/grupos-despesas-chart";
 import { OrcamentoVsRealizadoChart } from "@/app/_components/graphs/orcamento-vs-realizado-chart";
+import {
+  RealizadoVsPrevistoBar,
+  somarOrcamento,
+} from "@/app/_components/graphs/realizado-vs-previsto-bar";
 import { fetchBudget } from "@/app/_actions/orcamento-actions";
 import { Orcamento } from "@/app/_lib/types";
 import { useAsyncAction } from "@/app/_hooks/use-async-action";
@@ -194,6 +198,27 @@ function buildReceitaBarsTable(
   };
 }
 
+// Realizado x Previsto (barra única no topo de cada aba).
+function buildRealizadoPrevistoTable(
+  realizado: number,
+  previsto: number,
+  labelRealizado: string,
+  labelPrevisto: string,
+): PdfTable {
+  return {
+    head: [labelRealizado, labelPrevisto, "Diferença", "%"],
+    rows: [
+      [
+        formatBRL(realizado),
+        formatBRL(previsto),
+        formatBRL(previsto - realizado),
+        previsto > 0 ? ((realizado / previsto) * 100).toFixed(1) + "%" : "-",
+      ],
+    ],
+    align: ["right", "right", "right", "right"],
+  };
+}
+
 // Despesas por grupo: replica dadosGrupos do GruposDespesasChart.
 function buildDespesaGruposTable(
   grupos: GrupoDespesa[],
@@ -266,6 +291,8 @@ export default function Page() {
   const [budget, setBudget] = useState<Orcamento | null>(null);
 
   // Refs dos cards de gráfico para captura no PDF.
+  const receitaPrevistoRef = useRef<HTMLDivElement>(null);
+  const despesaOrcadoRef = useRef<HTMLDivElement>(null);
   const receitaPieRef = useRef<HTMLDivElement>(null);
   const receitaBarsRef = useRef<HTMLDivElement>(null);
   const despesaGruposRef = useRef<HTMLDivElement>(null);
@@ -381,6 +408,8 @@ export default function Page() {
     executeReceitas(async () => {
       setSearching(true);
 
+      fetchBudgetData(year);
+
       let inicioStr = "";
       let terminoStr = "";
       let inicioStrPrev = "";
@@ -459,6 +488,45 @@ export default function Page() {
   const totaisReceitaAgrupados = useMemo(
     () => agruparTotaisReceita(totaisReceita, gruposReceita, Number(year)),
     [totaisReceita, gruposReceita, year],
+  );
+
+  // Receitas: recebido (soma das categorias buscadas, igual ao total da pizza)
+  // x previsto no orçamento para essas mesmas categorias.
+  const receitaRealizado = useMemo(
+    () =>
+      totaisReceita.reduce(
+        (acc, t) => acc + (t.totais?.pago?.valor ?? 0),
+        0,
+      ),
+    [totaisReceita],
+  );
+  const receitaPrevisto = useMemo(
+    () =>
+      somarOrcamento(
+        budget,
+        totaisReceita.map((t) => t.categoriaId),
+      ),
+    [budget, totaisReceita],
+  );
+
+  // Despesas: gasto efetivo x orçado das categorias que estão nos grupos.
+  const despesaCategoriaIds = useMemo(
+    () => gruposDespesas.flatMap((g) => g.categorias.map((c) => c.id)),
+    [gruposDespesas],
+  );
+  const despesaRealizado = useMemo(() => {
+    const ids = new Set(despesaCategoriaIds.map(String));
+    return totaisDespesas.reduce(
+      (acc, t) =>
+        ids.has(String(t.categoriaId))
+          ? acc + (t.totais?.pago?.valor ?? 0)
+          : acc,
+      0,
+    );
+  }, [totaisDespesas, despesaCategoriaIds]);
+  const despesaOrcado = useMemo(
+    () => somarOrcamento(budget, despesaCategoriaIds),
+    [budget, despesaCategoriaIds],
   );
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -576,6 +644,16 @@ export default function Page() {
                         subtitle={year ? `Ano ${year}` : undefined}
                         buildSections={() => [
                           {
+                            node: receitaPrevistoRef.current,
+                            title: `Receita Prevista x Recebida - ${year}`,
+                            table: buildRealizadoPrevistoTable(
+                              receitaRealizado,
+                              receitaPrevisto,
+                              "Recebido",
+                              "Previsto",
+                            ),
+                          },
+                          {
                             node: receitaPieRef.current,
                             title:
                               `Distribuição de Receitas por Categoria ${year}`.trim(),
@@ -601,6 +679,24 @@ export default function Page() {
                       )}
                     </div>
                     {/* Espaço para colocar o gráfico de receitas */}
+
+                    {/* Previsto (orçamento) x recebido no ano */}
+                    {totaisReceita.length > 0 && (
+                      <div
+                        ref={receitaPrevistoRef}
+                        className="w-11/12 p-4 bg-slate-100 rounded-lg"
+                      >
+                        <RealizadoVsPrevistoBar
+                          title="Receita Prevista x Recebida"
+                          realizado={receitaRealizado}
+                          previsto={receitaPrevisto}
+                          labelRealizado="Recebido"
+                          labelPrevisto="Previsto"
+                          searching={searching}
+                          year={year}
+                        />
+                      </div>
+                    )}
 
                     {/* Gráfico Pie Todas as Categorias para ver % de Receitas
                         (mantém as categorias SEM agrupar — a usuária usa esta
@@ -723,6 +819,16 @@ export default function Page() {
                           );
                           return [
                             {
+                              node: despesaOrcadoRef.current,
+                              title: `Despesa Orçada x Gasta - ${year}`,
+                              table: buildRealizadoPrevistoTable(
+                                despesaRealizado,
+                                despesaOrcado,
+                                "Gasto",
+                                "Orçado",
+                              ),
+                            },
+                            {
                               node: despesaGruposRef.current,
                               title: `Despesas por Grupo - ${year}`,
                               table: buildDespesaGruposTable(
@@ -754,6 +860,24 @@ export default function Page() {
                         </span>
                       )}
                     </div>
+
+                    {/* Orçado x gasto efetivo no ano */}
+                    {totaisDespesas.length > 0 && (
+                      <div
+                        ref={despesaOrcadoRef}
+                        className="p-4 bg-slate-100 rounded-lg"
+                      >
+                        <RealizadoVsPrevistoBar
+                          title="Despesa Orçada x Gasta"
+                          realizado={despesaRealizado}
+                          previsto={despesaOrcado}
+                          labelRealizado="Gasto"
+                          labelPrevisto="Orçado"
+                          searching={searching}
+                          year={year}
+                        />
+                      </div>
+                    )}
 
                     {/* Gráfico de Despesas por Grupos */}
                     <div ref={despesaGruposRef}>
