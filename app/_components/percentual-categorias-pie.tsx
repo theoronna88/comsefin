@@ -48,11 +48,16 @@ export function PercentualCategoriasPie({
 
     if (
       categoriaNome.includes("Ressarcimentos") ||
-      categoriaNome.includes("Ressarcimento") ||
+      categoriaNome.includes("Ressarcimento")
+    ) {
+      return "#e67e22"; // laranja para ressarcimentos
+    }
+
+    if (
       categoriaNome.includes("Devolução") ||
       categoriaNome.includes("Devoluções")
     ) {
-      return "#e67e22"; // laranja para ressarcimentos
+      return "#ad6d34";
     }
 
     if (categoriaNome.includes("Máster")) {
