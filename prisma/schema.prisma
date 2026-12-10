@@ -5,8 +5,8 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../node_modules/.prisma/client"
+  provider      = "prisma-client-js"
+  output        = "../node_modules/.prisma/client"
   // "native"  -> dev local (Mac ARM)
   // "linux-arm64-openssl-3.0.x" -> container Debian slim (node:20-slim) na VPS Ampere ARM64
   binaryTargets = ["native", "linux-arm64-openssl-3.0.x"]
@@ -131,4 +131,50 @@ model GrupoCategoria {
   createdAt DateTime @default(now())
 
   @@map("grupos_categoria")
+}
+
+// Contribuição de Representatividade: um exercício por ano, uma cota por UF e
+// os pagamentos registrados à mão (não vêm da Conta Azul).
+model ExercicioContribuicao {
+  id                  String   @id @default(cuid())
+  ano                 Int      @unique
+  prazoIntegral       DateTime @db.Date
+  prazoParcelado      DateTime @db.Date
+  prazoFinal          DateTime @db.Date
+  acrescimoPercentual Decimal  @default(10) @db.Decimal(5, 2)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  cotas CotaContribuicao[]
+
+  @@map("exercicios_contribuicao")
+}
+
+model CotaContribuicao {
+  id          String  @id @default(cuid())
+  uf          String  @db.VarChar(2)
+  valor       Decimal @db.Decimal(15, 2)
+  exercicioId String
+
+  exercicio  ExercicioContribuicao   @relation(fields: [exercicioId], references: [id], onDelete: Cascade)
+  pagamentos PagamentoContribuicao[]
+
+  @@unique([exercicioId, uf])
+  @@map("cotas_contribuicao")
+}
+
+model PagamentoContribuicao {
+  id            String   @id @default(cuid())
+  valor         Decimal  @db.Decimal(15, 2)
+  dataPagamento DateTime @db.Date
+  // INTEGRAL | PARCELADO | ATE_PRAZO_FINAL | APOS_PRAZO (colunas da planilha)
+  modalidade    String   @default("INTEGRAL")
+  observacao    String?
+  cotaId        String
+  createdAt     DateTime @default(now())
+
+  cota CotaContribuicao @relation(fields: [cotaId], references: [id], onDelete: Cascade)
+
+  @@index([cotaId])
+  @@map("pagamentos_contribuicao")
 }

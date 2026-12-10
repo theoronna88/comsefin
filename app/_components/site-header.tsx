@@ -19,6 +19,7 @@ export function SiteHeader() {
     "/user/despesa": "Despesas",
     "/user/pessoa": "Pessoas",
     "/user/budget": "Orçamento",
+    "/user/contribuicao": "Acompanhamento da Contribuição",
   };
 
   const title = pageTitles[pathname] || "Sistema";

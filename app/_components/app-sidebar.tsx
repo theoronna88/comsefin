@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   ArrowUpCircleIcon,
+  HandCoinsIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
 } from "lucide-react";
@@ -45,6 +46,11 @@ const data2 = {
       title: "Orçamento de Exercício",
       url: "/user/budget",
       icon: LandmarkIcon,
+    },
+    {
+      title: "Acompanhamento da Contribuição",
+      url: "/user/contribuicao",
+      icon: HandCoinsIcon,
     },
     /*
     {
