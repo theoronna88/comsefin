@@ -96,7 +96,7 @@ interface TotalReceitaAgrupado {
 function agruparTotaisReceita(
   totais: TotalReceitaItem[],
   grupos: GrupoReceitaComCategorias[],
-  anoAtual: number
+  anoAtual: number,
 ): TotalReceitaAgrupado[] {
   const anoAnterior = anoAtual - 1;
   const usados = new Set<string>();
@@ -494,10 +494,7 @@ export default function Page() {
   // x previsto no orçamento para essas mesmas categorias.
   const receitaRealizado = useMemo(
     () =>
-      totaisReceita.reduce(
-        (acc, t) => acc + (t.totais?.pago?.valor ?? 0),
-        0,
-      ),
+      totaisReceita.reduce((acc, t) => acc + (t.totais?.pago?.valor ?? 0), 0),
     [totaisReceita],
   );
   const receitaPrevisto = useMemo(
@@ -687,10 +684,10 @@ export default function Page() {
                         className="w-11/12 p-4 bg-slate-100 rounded-lg"
                       >
                         <RealizadoVsPrevistoBar
-                          title="Receita Prevista x Recebida"
+                          title="Receita Prevista x Realizada"
                           realizado={receitaRealizado}
                           previsto={receitaPrevisto}
-                          labelRealizado="Recebido"
+                          labelRealizado="Realizado"
                           labelPrevisto="Previsto"
                           searching={searching}
                           year={year}
@@ -719,7 +716,8 @@ export default function Page() {
                     {categoriasReceita.length > 0 && (
                       <div className="w-11/12 p-4 bg-slate-100 rounded-lg">
                         <Label className="font-medium mb-4 block">
-                          Agrupar categorias para o gráfico de barras (opcional):
+                          Agrupar categorias para o gráfico de barras
+                          (opcional):
                         </Label>
                         <ReceitaGroupManager
                           categorias={categoriasReceita}
@@ -824,8 +822,8 @@ export default function Page() {
                               table: buildRealizadoPrevistoTable(
                                 despesaRealizado,
                                 despesaOrcado,
-                                "Gasto",
-                                "Orçado",
+                                "Realizado",
+                                "Previsto",
                               ),
                             },
                             {
@@ -847,7 +845,7 @@ export default function Page() {
                               : [
                                   {
                                     node: despesaOrcamentoRef.current,
-                                    title: `Orçado vs Realizado - ${year}`,
+                                    title: `Previsto vs Realizado - ${year}`,
                                   },
                                 ]),
                           ];
@@ -868,11 +866,11 @@ export default function Page() {
                         className="p-4 bg-slate-100 rounded-lg"
                       >
                         <RealizadoVsPrevistoBar
-                          title="Despesa Orçada x Gasta"
+                          title="Despesa Prevista x Realizada"
                           realizado={despesaRealizado}
                           previsto={despesaOrcado}
-                          labelRealizado="Gasto"
-                          labelPrevisto="Orçado"
+                          labelRealizado="Realizado"
+                          labelPrevisto="Previsto"
                           searching={searching}
                           year={year}
                         />
