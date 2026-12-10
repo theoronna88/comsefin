@@ -1,5 +1,5 @@
 // Estados e regiões na ordem e nas cores da planilha
-// "Contribuição de Representatividade".
+// "Contribuição de Representatividade" (preenchimento das células de cada região).
 
 export type Regiao = "NORTE" | "NORDESTE" | "CENTRO_OESTE" | "SUDESTE" | "SUL";
 
@@ -10,11 +10,11 @@ export interface RegiaoInfo {
 }
 
 export const REGIOES: readonly RegiaoInfo[] = [
-  { id: "NORTE", nome: "Região Norte", cor: "#00B050" },
-  { id: "NORDESTE", nome: "Região Nordeste", cor: "#ED7D31" },
-  { id: "CENTRO_OESTE", nome: "Região Centro-Oeste", cor: "#FFD966" },
-  { id: "SUDESTE", nome: "Região Sudeste", cor: "#00B0F0" },
-  { id: "SUL", nome: "Região Sul", cor: "#E83BC8" },
+  { id: "NORTE", nome: "Região Norte", cor: "#FFCC66" },
+  { id: "NORDESTE", nome: "Região Nordeste", cor: "#49B4C3" },
+  { id: "CENTRO_OESTE", nome: "Região Centro-Oeste", cor: "#FF874B" },
+  { id: "SUDESTE", nome: "Região Sudeste", cor: "#BFBFBF" },
+  { id: "SUL", nome: "Região Sul", cor: "#EC5246" },
 ];
 
 export interface EstadoInfo {
